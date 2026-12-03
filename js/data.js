@@ -2,17 +2,9 @@ import { CACHE_KEY, CACHE_TTL } from "./config.js";
 
 export const Data = (() => {
     let _promise = null;
-    let _animadexPromise = null;
+    const _animadexRequests = new Map();
 
-    function _animadexEnabled() {
-        try {
-            return localStorage.getItem("anima_animadex_enabled") === "true";
-        } catch {
-            return false;
-        }
-    }
-
-    function _filterSources(list = [], { includeAnimadex = _animadexEnabled() } = {}) {
+    function _filterSources(list = [], { includeAnimadex = false } = {}) {
         if (includeAnimadex) return list;
         return list.filter((item) => String(item?.source || "").toLowerCase() !== "animadex");
     }
@@ -52,9 +44,14 @@ export const Data = (() => {
         return list;
     }
 
-    async function _loadAnimadex() {
+    async function _loadAnimadex(kind) {
+        const query = new URLSearchParams({ source: "animadex" });
+        if (kind) {
+            query.set("kind", kind);
+            query.set("previews", "1");
+        }
         try {
-            const r = await fetch("/anima/artists?source=animadex");
+            const r = await fetch(`/anima/artists?${query}`);
             if (r.ok) {
                 const list = await r.json();
                 return _prepareSearch(Array.isArray(list) ? list : []);
@@ -62,7 +59,8 @@ export const Data = (() => {
         } catch (_) { }
 
         const merged = await all({ includeAnimadex: true });
-        return merged.filter((item) => String(item?.source || "").toLowerCase() === "animadex");
+        return merged.filter((item) => String(item?.source || "").toLowerCase() === "animadex"
+            && (!kind || String(item?.source_kind || "").toLowerCase() === kind));
     }
 
     function _persist(list) {
@@ -74,14 +72,20 @@ export const Data = (() => {
         return _filterSources(Array.isArray(list) ? list : [], options);
     }
     async function animadex(kind = "") {
-        const list = await (_animadexPromise || (_animadexPromise = _loadAnimadex()));
         const sourceKind = String(kind || "").trim().toLowerCase();
-        if (!sourceKind) return list;
-        return list.filter((item) => String(item?.source_kind || "").toLowerCase() === sourceKind);
+        if (!_animadexRequests.has(sourceKind)) {
+            _animadexRequests.set(sourceKind, _loadAnimadex(sourceKind));
+        }
+        const request = _animadexRequests.get(sourceKind);
+        const list = await request;
+        if (!list.length && _animadexRequests.get(sourceKind) === request) {
+            _animadexRequests.delete(sourceKind);
+        }
+        return list;
     }
     function reset() {
         _promise = null;
-        _animadexPromise = null;
+        _animadexRequests.clear();
         localStorage.removeItem(CACHE_KEY);
     }
 

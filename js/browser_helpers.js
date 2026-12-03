@@ -12,31 +12,8 @@ export function normalizeTag(value) {
 }
 
 export function favoriteKeyFromItem(item) {
-    if (!item || typeof item !== "object") return "";
-    const kind = String(item.kind || item._kind || "").toLowerCase();
-    if (kind === "style") {
-        const tag = normalizeTag(item.tag);
-        return tag ? `style:${tag}` : "";
-    }
-    if (kind === "fullet") {
-        const id = String(item.id || item.postId || "").trim();
-        return id ? `fullet:${id}` : "";
-    }
-
-    const maybeTag = normalizeTag(item.tag);
-    if (maybeTag) return `style:${maybeTag}`;
-
-    const maybePost = String(item.id || item.postId || "").trim();
-    if (maybePost && item.prompt && item.artist) return `fullet:${maybePost}`;
-
-    return "";
-}
-
-export function isFulletLike(item) {
-    if (!item || typeof item !== "object") return false;
-    const kind = String(item.kind || item._kind || "").toLowerCase();
-    if (kind === "fullet") return true;
-    return !!(item.id && item.prompt && item.artist);
+    const tag = item?.kind === "style" ? normalizeTag(item.tag) : "";
+    return tag ? `style:${tag}` : "";
 }
 
 export function localFavoriteFromStyle(artist) {
@@ -64,27 +41,6 @@ export function localFavoriteFromStyle(artist) {
         img_url: String(artist?.img_url || "").trim(),
         addedAt: new Date().toISOString(),
         localPreviewCached: !!artist?.localPreviewCached,
-    };
-}
-
-export function localFavoriteFromFullet(post) {
-    const id = String(post?.id || post?.postId || "").trim();
-    const artist = String(post?.artist || "").trim().replace(/^@+/, "");
-    const prompt = String(post?.prompt || "").trim();
-    if (!id || !artist || !prompt) return null;
-
-    return {
-        key: `fullet:${id}`,
-        kind: "fullet",
-        id,
-        username: String(post?.username || "").trim(),
-        prompt,
-        artist,
-        imageUrl: String(post?.imageUrl || "").trim(),
-        thumbnailUrl: String(post?.thumbnailUrl || "").trim(),
-        createdAt: String(post?.createdAt || "").trim(),
-        postUrl: String(post?.postUrl || "").trim(),
-        addedAt: new Date().toISOString(),
     };
 }
 

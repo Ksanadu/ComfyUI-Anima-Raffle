@@ -1,25 +1,15 @@
 import {
     favoriteKeyFromItem,
-    isFulletLike,
     normalizeTag,
     sortByDateDesc,
 } from "./browser_helpers.js";
 
-export function rebuildFavoriteMap(localFavorites = [], remoteFavorites = []) {
+export function rebuildFavoriteMap(localFavorites = []) {
     const map = new Map();
     for (const item of localFavorites) {
         const key = favoriteKeyFromItem(item);
         if (!key) continue;
         map.set(key, item);
-    }
-    for (const post of remoteFavorites) {
-        const key = favoriteKeyFromItem({ kind: "fullet", id: post?.id });
-        if (!key || map.has(key)) continue;
-        map.set(key, {
-            key,
-            kind: "fullet",
-            ...post,
-        });
     }
     return map;
 }
@@ -63,44 +53,6 @@ export async function mutateLocalFavorites(api, headers, payload) {
     }
 }
 
-export async function loadRemoteFavorites(api, { limit = 96, offset = 0 } = {}) {
-    try {
-        const r = await api.fetchApi(`/anima/fullet_favorites?limit=${limit}&offset=${offset}`);
-        const data = await r.json().catch(() => ({}));
-        return Array.isArray(data.posts) ? data.posts : [];
-    } catch {
-        return [];
-    }
-}
-
-export async function syncRemoteFavorite(api, headers, { postId, favorited }) {
-    try {
-        const r = await api.fetchApi("/anima/fullet_favorite", {
-            method: "POST",
-            headers: {
-                ...(headers || {}),
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                postId: String(postId || ""),
-                favorited: !!favorited,
-            }),
-        });
-
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-            return {
-                ok: false,
-                error: data?.error || `Remote favorite update failed (${r.status})`,
-                status: r.status,
-            };
-        }
-        return { ok: true, data, status: r.status };
-    } catch (err) {
-        return { ok: false, error: err?.message || "Remote favorite update failed", status: 0 };
-    }
-}
-
 function mergeStyleFavoriteSnapshot(snapshot = {}, known = null) {
     const base = known && typeof known === "object" ? { ...known } : {};
     const merged = {
@@ -129,66 +81,15 @@ function mergeStyleFavoriteSnapshot(snapshot = {}, known = null) {
     return merged;
 }
 
-export function buildFavoritesList({
-    artists = [],
-    localFavorites = [],
-    remoteFavorites = [],
-    filter = "",
-}) {
+export function buildFavoritesList({ artists = [], localFavorites = [], filter = "" }) {
     const byTag = new Map(artists.map((artist) => [normalizeTag(artist?.tag || ""), artist]));
-    const merged = new Map();
-
-    for (const item of localFavorites) {
-        const key = favoriteKeyFromItem(item);
-        if (!key) continue;
-        merged.set(key, { ...item });
-    }
-
-    for (const post of remoteFavorites) {
-        const key = favoriteKeyFromItem({ kind: "fullet", id: post?.id || "" });
-        if (!key) continue;
-        const prev = merged.get(key) || {};
-        merged.set(key, {
-            ...prev,
-            kind: "fullet",
-            id: String(post?.id || "").trim(),
-            username: String(post?.username || "").trim(),
-            prompt: String(post?.prompt || "").trim(),
-            artist: String(post?.artist || "").trim(),
-            imageUrl: String(post?.imageUrl || "").trim(),
-            thumbnailUrl: String(post?.thumbnailUrl || prev?.thumbnailUrl || "").trim(),
-            createdAt: String(post?.createdAt || "").trim(),
-            postUrl: String(post?.postUrl || "").trim(),
-            key,
-            addedAt: String(prev?.addedAt || post?.createdAt || ""),
-        });
-    }
-
-    let list = [];
-    for (const item of merged.values()) {
-        if (String(item?.kind || "") === "style") {
-            const tag = normalizeTag(item?.tag || "");
-            const known = byTag.get(tag);
-            list.push(mergeStyleFavoriteSnapshot({ ...item, tag }, known));
-        } else {
-            list.push({ ...item, _kind: "fullet", kind: "fullet" });
-        }
-    }
-
-    list = sortByDateDesc(list);
-
-    if (filter) {
-        const q = filter.toLowerCase();
-        list = list.filter((item) => {
-            if (isFulletLike(item)) {
-                const hay = `${item.artist || ""} ${item.username || ""} ${item.prompt || ""}`.toLowerCase();
-                return hay.includes(q);
-            }
-            const hay = `${item.tag || ""} ${item.name || ""}`.toLowerCase();
-            return hay.includes(q);
-        });
-    }
-
-    return list;
+    const list = [...rebuildFavoriteMap(localFavorites).values()].map((item) => {
+        const tag = normalizeTag(item.tag);
+        return mergeStyleFavoriteSnapshot({ ...item, tag }, byTag.get(tag));
+    });
+    const query = filter.toLowerCase();
+    return sortByDateDesc(list.filter((item) => {
+        return !query || String(item.tag || "").toLowerCase().includes(query)
+            || String(item.name || "").toLowerCase().includes(query);
+    }));
 }
-

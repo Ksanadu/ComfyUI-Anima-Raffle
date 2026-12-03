@@ -194,7 +194,8 @@ class Raffle:
         
         return []
 
-    def normalize_tags(self, tag_string):
+    @staticmethod
+    def normalize_tags(tag_string):
         """
         Normalize a string of tags to a consistent format:
         - Convert spaces to underscores within tags

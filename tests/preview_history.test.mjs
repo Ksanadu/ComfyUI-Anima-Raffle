@@ -60,7 +60,7 @@ test("one click uses local token, clears all history previews and preserves othe
     const calls = [];
     const data = fixture(async (url, options) => {
         calls.push([url, options]);
-        return { ok: true, json: async () => url.endsWith("fullet_local_token") ? { localToken: "token" } : { success: true } };
+        return { ok: true, json: async () => url.endsWith("local_token") ? { localToken: "token" } : { success: true } };
     });
     const other = { id: 2, comfyClass: "SaveImage", imgs: ["saved"], images: ["saved"] };
     const second = new data.PreviewNode(3);
@@ -68,7 +68,7 @@ test("one click uses local token, clears all history previews and preserves othe
     data.app.graph._nodes.push(other, second, { id: 4, subgraph: { nodes: [nested] } });
     await data.button.callback();
     assert.deepEqual(calls, [
-        ["/anima/fullet_local_token", undefined],
+        ["/anima/local_token", undefined],
         ["/anima/preview_history/clear", { method: "POST", headers: { "x-anima-local-token": "token" } }],
     ]);
     for (const node of [data.node, second, nested]) {
@@ -95,7 +95,7 @@ test("duplicate clicks issue only one request while clearing", async () => {
     const data = fixture(async url => {
         calls++;
         await waiting;
-        return { ok: true, json: async () => url.endsWith("fullet_local_token") ? { localToken: "token" } : { success: true } };
+        return { ok: true, json: async () => url.endsWith("local_token") ? { localToken: "token" } : { success: true } };
     });
     const first = data.button.callback();
     await data.button.callback();
@@ -110,8 +110,8 @@ test("duplicate clicks issue only one request while clearing", async () => {
 test("failure shows the error, preserves previews and allows retry", async () => {
     let succeeds = false;
     const data = fixture(async url => ({
-        ok: url.endsWith("fullet_local_token") || succeeds,
-        json: async () => url.endsWith("fullet_local_token") ? { localToken: "token" } : { success: succeeds, error: "locked" },
+        ok: url.endsWith("local_token") || succeeds,
+        json: async () => url.endsWith("local_token") ? { localToken: "token" } : { success: succeeds, error: "locked" },
     }));
     const originalError = console.error;
     console.error = () => {};

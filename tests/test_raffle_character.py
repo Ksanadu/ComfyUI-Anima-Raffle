@@ -38,7 +38,8 @@ class RaffleCharacterTests(unittest.TestCase):
 
     def test_widgets_and_outputs_match_requested_interface(self):
         schema = self.node.INPUT_TYPES()
-        self.assertEqual(set(schema), {"required"})
+        self.assertEqual(set(schema), {"required", "optional"})
+        self.assertEqual(schema["optional"]["taglist_coexist_include"][1]["default"], "")
         self.assertEqual(set(schema["required"]), {
             "seed", "taglists_must_include", "filter_out_tags", "tag_form", "character_sex",
             "output_mode", "top_n", "character_count",
@@ -70,6 +71,25 @@ class RaffleCharacterTests(unittest.TestCase):
         output, _, debug = self.node.process_tags(taglists_must_include="touhou", filter_out_tags="long hair, green eyes")
         self.assertEqual(output, "reimu, touhou, 1girl, red eyes")
         self.assertIn("Matching character pool size: 1", debug)
+
+    def test_coexist_include_accepts_any_tag_and_only_draws_a_matching_record_once(self):
+        self.source.return_value = [
+            {"trigger": "blue, series", "tags": ["1girl", "blue_hair"]},
+            {"trigger": "red, series", "tags": ["1girl", "red hair"]},
+            {"trigger": "both, series", "tags": ["1girl", "red hair", "blue hair"]},
+            {"trigger": "other, series", "tags": ["1girl", "green hair"]},
+            {"trigger": "excluded, series", "tags": ["1girl", "blue hair", "long hair"]},
+            {"trigger": "boy, series", "tags": ["1boy", "red hair"]},
+            {"trigger": "different, other", "tags": ["1girl", "blue hair"]},
+        ]
+        output, _, debug = self.node.process_tags(
+            taglists_must_include="series", filter_out_tags="long hair", taglist_coexist_include="Blue Hair\nRED_HAIR",
+            character_count=3, output_mode="trigger",
+        )
+        self.assertCountEqual(output.split(", ")[::2], ["blue", "red", "both"])
+        self.assertIn("Matching character pool size: 3", debug)
+        with self.assertRaisesRegex(ValueError, "No matching"):
+            self.node.process_tags(taglist_coexist_include="silver hair, white hair")
 
     def test_empty_filters_draw_only_the_selected_sex(self):
         for sex, expected_pool in [("Female", 4), ("Male", 1), ("Others", 2)]:

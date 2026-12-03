@@ -1,20 +1,3 @@
-export function renderRemoteGate(grid, onEnable) {
-    grid.innerHTML = `
-        <div class="anima-empty anima-net-gate">
-            <strong>Internet Required</strong>
-            <span>
-                Fullet Prompts loads live posts from Fullet. Enable internet access only when you want to browse,
-                search, or apply community prompts in this tab.
-            </span>
-            <button class="hdr-btn-txt" id="anima-enable-remote">Enable Internet Access</button>
-        </div>
-    `;
-    const btn = grid.querySelector("#anima-enable-remote");
-    btn?.addEventListener("click", async () => {
-        await onEnable?.();
-    });
-}
-
 export function renderChunkedGrid({
     grid,
     observer,
@@ -52,18 +35,6 @@ export function renderChunkedGrid({
         grid.appendChild(chunk);
         observer?.observe(chunk);
     }
-}
-
-export function buildFulletList(posts = [], filter = "") {
-    let list = [...posts];
-    if (!filter) return list;
-
-    const q = filter.toLowerCase();
-    list = list.filter((item) => {
-        const hay = `${item.artist || ""} ${item.username || ""} ${item.prompt || ""}`.toLowerCase();
-        return hay.includes(q);
-    });
-    return list;
 }
 
 export function buildStyleList(styles = [], { sort = "works", filter = "" } = {}) {

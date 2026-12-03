@@ -386,12 +386,19 @@ def _load_legacy():
     return _cache
 
 
+def animadex_revision():
+    try:
+        return os.stat(_ANIMADEX_DATA_PATH).st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
 def _load_animadex():
     global _animadex_cache, _animadex_cache_mtime
-    if not os.path.exists(_ANIMADEX_DATA_PATH):
+    mtime = animadex_revision()
+    if mtime is None:
         return []
 
-    mtime = os.path.getmtime(_ANIMADEX_DATA_PATH)
     if _animadex_cache and _animadex_cache_mtime == mtime:
         return _animadex_cache
 
@@ -430,6 +437,25 @@ def load_animadex(source_kind=None):
             if str(item.get("source_kind") or "").strip().lower() == kind
         ]
     return items
+
+
+def with_cached_previews(items, source_kind):
+    cache_dir = os.path.join(_IMG_DIR, "animadex", source_kind)
+    try:
+        filenames = set(os.listdir(cache_dir))
+    except FileNotFoundError:
+        return items
+    if not filenames:
+        return items
+
+    result = []
+    for item in items:
+        _, _, path = _image_target(item)
+        filename = os.path.basename(path)
+        if filename in filenames:
+            item = {**item, "local_preview_url": f"/anima/images/animadex/{source_kind}/{filename}"}
+        result.append(item)
+    return result
 
 
 def stats():

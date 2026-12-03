@@ -1,6 +1,7 @@
 from .nodes import NODE_CLASS_MAPPINGS as ANIMA_NODE_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS as ANIMA_DISPLAY_NAME_MAPPINGS
 from .raffle import NODE_CLASS_MAPPINGS as RAFFLE_NODE_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS as RAFFLE_DISPLAY_NAME_MAPPINGS
 from .raffle_character import RaffleCharacter
+from .character_pool import CharacterPool
 from .raffle_artist import RaffleArtist
 from .preview_history import PreviewHistory
 from .prompt_snapshot import PromptSnapshot
@@ -11,6 +12,7 @@ NODE_CLASS_MAPPINGS = {
     **ANIMA_NODE_MAPPINGS,
     **RAFFLE_NODE_MAPPINGS,
     "RaffleCharacter": RaffleCharacter,
+    "CharacterPool": CharacterPool,
     "RaffleArtist": RaffleArtist,
     "PreviewHistory": PreviewHistory,
     "PromptSnapshot": PromptSnapshot,
@@ -22,6 +24,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     **ANIMA_DISPLAY_NAME_MAPPINGS,
     **RAFFLE_DISPLAY_NAME_MAPPINGS,
     "RaffleCharacter": "Raffle Character",
+    "CharacterPool": "Character Pool",
     "RaffleArtist": "Raffle Artist",
     "PreviewHistory": "Preview History (Raffle)",
     "PromptSnapshot": "Prompt Snapshot (Raffle)",

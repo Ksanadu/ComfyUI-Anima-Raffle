@@ -4,7 +4,7 @@
 
 An integrated ComfyUI node pack combining Anima Style Explorer and ComfyUI-Raffle, with artist and character raffles, character sex filters, Auto Cycle, and Anima/SD tag formatting.
 
-整合版本：`1.9.0`。本项目是独立社区 fork，保留原有节点类型标识和接口。
+整合版本 `1.10.0`。本项目是独立社区 fork，保留原有节点类型标识和接口。
 
 ## 新增功能
 
@@ -47,7 +47,7 @@ Since version 1.6.2, the original Raffle node is displayed as **Raffle Scene** u
 
 ### 4. Raffle Character
 
-在 `Anima Raffle` 分类中提供 **Raffle Character**，直接从 Anima Style Explorer 的 Animadex 角色索引抽取角色，不需要连接输入节点。主面板提供八项控件：
+在 `Anima Raffle` 分类中提供 **Raffle Character**，直接从 Anima Style Explorer 的 Animadex 角色索引抽取角色，不需要连接输入节点。
 
 | 控件 | 默认值 | 行为 |
 | --- | --- | --- |
@@ -59,10 +59,15 @@ Since version 1.6.2, the original Raffle node is displayed as **Raffle Scene** u
 | output_mode | trigger+tags | `trigger+tags` 输出完整提示词；`trigger` 只输出角色 trigger |
 | top_n | `0` | 先完成性别与标签筛选，再从 Popularity 最高的前 N 位中抽取；0 使用全部匹配角色 |
 | character_count | `1` | 每次抽取的不同角色数量，可填写正整数；不超过最终抽签池大小 |
+| taglist_coexist_include | 空 | 角色包含列表中的任一标签即可；留空时跳过此筛选 |
 
-两个输入框使用逗号或换行分隔标签，支持默认的空格写法，也兼容下划线写法及大小写差异。例如 `taglists_must_include` 填入 `touhou, blue eyes`，只会抽取完整 trigger + tags 同时包含 `touhou` 和 `blue eyes` 的角色。`filter_out_tags` 填入 `red eyes, long hair`，会排除包含其中任一标签的角色。
+标签框使用逗号或换行分隔标签，支持空格、下划线和不同大小写。例如 `taglists_must_include` 填入 `touhou, blue eyes`，只会抽取完整 trigger + tags 同时包含 `touhou` 和 `blue eyes` 的角色。`filter_out_tags` 填入 `red eyes, long hair`，会排除包含其中任一标签的角色。
 
-两框均为空时，从当前 Character Sex 对应的角色池随机抽取。默认 Female 并不包含 Male 或 Others。
+三个标签框均为空时，从当前 Character Sex 对应的角色池随机抽取，仍可用 `top_n` 限定范围。
+
+`1.10.0` 新增 `taglist_coexist_include`。填 `blue hair, red hair` 可从蓝发和红发角色的合集抽取，同时匹配两项的角色在池中只出现一次。它也接受换行分隔、空格和下划线写法，以及不同大小写。如果 `taglists_must_include` 同时填了 `touhou`，则只抽取东方角色中至少匹配一种发色的角色。排除标签和 `top_n` 仍作用于同一候选池。
+
+The `taglist_coexist_include` field accepts any listed tag. Enter `blue hair, red hair` to draw from the union of both hair colors. A character that matches both appears once. The existing required tags, exclusions, sex filter, and Top N still apply.
 
 `1.9.0` 新增 `character_count` 抽取数量整数栏，默认 `1`，没有 6 个的限制。先完成性别、必需标签与排除标签筛选，再应用 `top_n`，最后从该角色池中不放回地抽取指定数量。例如 `top_n = 10`、`character_count = 3`，会从最热门的十位匹配角色中抽取三位不同角色。
 
@@ -160,9 +165,22 @@ Sequential 模式中，`seed = 0` 取第一组，`seed = 1` 取下一组，到�
 
 **Raffle Artist** draws 1–6 distinct artists per run from the shared local artist index. Choose Random for seeded sampling or Sequential for batches with wraparound. Version 1.6.0 adds Popularity, Uniqueness, A–Z, and Shuffle ordering, each with Ascending and Descending directions. Popularity uses local work counts and Uniqueness uses local scores; missing metrics stay last and ties use A–Z names. Shuffle uses a separate fixed `shuffle_seed`; Descending reverses the same permutation. Keep `shuffle_seed` fixed and set the main seed's **control_after_generate** to **increment** to traverse consecutive batches without reshuffling. Sorting controls affect Sequential only; defaults preserve existing A–Z workflows. Anima outputs `@artist name`; SD outputs `artist_name` without `@`. The three outputs remain Raffled output, Unfiltered, and Debug info.
 
+### 8. Character Pool
+
+在 **Anima Raffle** 分类添加 **Character Pool** 节点，连接一个整数 seed。点击节点上的 **Character Pool** 按钮，进入两个页签。
+
+- **Character** 显示 Animadex 本地索引中所有类别的角色，支持搜索、排序与缩略图。点击 **Add Pool** 将角色加入当前节点的名单。
+- **Pool** 显示该节点收藏进池的角色。点击 **Delete** 将该角色移出名单。
+
+名单随工作流保存。抽取时，节点先按 `character_sex` 筛选名单，再按连接的 seed 抽取 `character_count` 位不同角色。数量默认 1，角色不足时会提示调整。唯一的 `output` 是英文逗号分隔的字符串，按 `output_mode` 输出 trigger 或 trigger + tags，并按 `tag_form` 使用 Anima 或 SD 格式。已有缓存的缩略图可离线浏览，开启 Remote Images 后也可加载索引里的远程缩略图。
+
+**Character Pool** saves a shortlist with each node in the workflow. Use **Add Pool** in **Character** to add a character, or **Delete** in **Pool** to remove one. Connect an integer seed to draw distinct characters after applying the sex filter. The single `output` joins the selected character prompts with commas and follows the selected output mode and tag format.
+
+从 `1.10.0` 起，Style Explorer 的浏览器提供 **Animadex Styles**、**Characters** 和本地 **Favorites**。原 All Styles 与 Fullet Prompts 栏目，以及 Fullet API Key 登录和发布功能已移除。
+
 ## 本地角色文本数据
 
-角色名称、trigger、描述 tags、作品系列和数量统计已保存在本地 `data/animadex_index.json`。**Characters 浏览、Character Sex 筛选、Auto Cycle 角色轮换和 Raffle Character 抽取均直接读取本地文本，不需要连接 Animadex。**
+角色名称、trigger、描述 tags、作品系列和数量统计已保存在本地 `data/animadex_index.json`。**Characters 浏览、Character Sex 筛选、Auto Cycle 角色轮换、Raffle Character 和 Character Pool 均直接读取本地文本，无需连接 Animadex。**
 
 `1.4.2` 于 **2026-10-17** 导入官网当前提供的官方角色 CSV（导出版本 `1780120177`），共 **36,492 条角色**；按 trigger + tags 分类为 Female **22,720**、Male **4,649**、Others **9,123**。相比旧库新增 2,199 条、移除 8 条旧记录，并保留 15,879 条艺术家记录。来源与校验信息见 `data/character_data_source.json`。
 
@@ -178,15 +196,16 @@ Sequential 模式中，`seed = 0` 取第一组，`seed = 1` 取下一组，到�
 | Anima Style Explorer (Text) | `STRING` | 浏览与编辑提示词，直接输出文本 |
 | Raffle Scene | 三个 `STRING` | 输出筛选后的场景标签、未筛选标签和调试信息 |
 | Raffle Character | 三个 `STRING` | 按标签和性别抽取角色，可输出 trigger + tags 或仅 trigger |
+| Character Pool | `STRING` | 保存自选角色名单，再按性别、数量与 seed 抽取 |
 | Raffle Artist | 三个 `STRING` | 顺序或随机抽取 1–6 位艺术家，支持四种升降序排列与 Anima / SD 格式 |
 | Preview History (Raffle) | 图片预览界面 | 保存并显示最近生成的图片，支持一键清空共用历史 |
 | Prompt Snapshot (Raffle) | `STRING`、`IMAGE` | 随图片工作流保存提示词，重新打开图片时恢复只读显示 |
 | Tag Category Strength (Raffle) | 两个 `STRING` | 按标签类别调整权重，输出标签和调试信息 |
 | Curved Rescale CFG (Raffle) | `MODEL` | 为模型应用曲线 CFG 重缩放 |
 
-从 `1.6.1` 起，以上九个节点统一位于右键添加节点菜单的 **Anima Raffle** 分类，包含两个 Anima Style Explorer 节点、Raffle Scene、角色与艺术家抽签、历史预览、提示词快照、标签权重与 CFG 节点。节点类型标识、接口及已有工作流保持兼容。
+以上节点位于右键添加节点菜单的 **Anima Raffle** 分类。
 
-Since version 1.6.1, all nine nodes appear together under **Anima Raffle** in ComfyUI's Add Node menu. Node identifiers and interfaces remain compatible with existing workflows.
+Find these nodes under **Anima Raffle** in ComfyUI's Add Node menu.
 
 ## 安装
 
@@ -275,16 +294,15 @@ CheckpointLoader ----------------(clip)----|
 - Animadex Styles 与 Characters 页签、触发词和描述标签。
 - 风格添加与替换弹窗、可编辑 Prompt Preview、Swipe Mode 和收藏。
 - Update Styles、可选远程预览和本地预览下载。
-- 使用用户提供的 Fullet API Key 发布提示词或多图拼图。
 - Raffle 内置标签列表、类别筛选、历史预览、类别权重及曲线 CFG。
 
-标签数据与 Raffle 抽取可离线使用。远程预览默认关闭；索引更新、预览下载和 Fullet 发布需要联网。API Key 不写入工作流，保存方式由原有本地会话设置控制。
+标签数据与 Raffle 抽取可离线使用。远程预览默认关闭，索引更新和预览下载需要联网。
 
 ## 整合修复与验证
 
 本次整合修复了 Raffle 字符串断行造成的 Python 语法错误，补齐六个节点的注册、`WEB_DIRECTORY` 和实际路由注册调用，并让纯文本节点在修改标题后仍能获得前端控件。
 
-验证包括真实 ComfyUI 加载器、九个节点输入定义、前端资源注册、本机路由、实际 Raffle 与角色和艺术家索引数据，以及历史预览、类别权重与 CFG 的基本执行。浏览器中验证了三类角色筛选和 Auto Cycle 的角色替换。
+验证涵盖真实 ComfyUI 加载器、节点输入定义、前端资源、本机路由、抽取结果，以及历史预览、类别权重和 CFG 的基本执行。
 
 回归测试可在仓库目录执行：
 
@@ -299,7 +317,7 @@ node --test tests/*.test.mjs
 python tests/check_prompt_snapshot_comfy.py /path/to/ComfyUI
 ```
 
-包含七项 Raffle 回归测试、二十九项 Raffle Character 测试、二十项 Raffle Artist 测试、三项角色分类测试、三项前端标签格式测试、九项历史清空与接口测试、五项清空按钮测试，以及十项提示词快照测试和九项快照恢复测试。角色测试覆盖仅 trigger 输出时的完整标签筛选；艺术家测试覆盖四种升降序排列、缺失评分、固定洗牌遍历、顺序分组、循环、种子复现、去重与格式转换。清空测试只使用临时文件，覆盖删除范围、缓存失效、并发出图、请求授权和前端预览更新。快照还使用真实 ComfyUI 执行器、PromptQueue 与 Save Image 验证连续出图、缓存命中、PNG 元数据回读，以及不依赖前端显示的任务历史记录。验证未执行完整模型出图。
+回归测试涵盖 Raffle、角色分类、前端标签格式、历史清空和提示词快照。角色测试覆盖标签并集、仅 trigger 输出时的完整标签筛选，以及角色池的名单范围、性别筛选和种子复现。艺术家测试覆盖四种升降序排列、缺失评分、固定洗牌遍历、顺序分组、循环、种子复现、去重与格式转换。清空测试使用临时文件验证删除范围、缓存失效、并发、请求授权和前端预览更新。快照还使用真实 ComfyUI 执行器、PromptQueue 与 Save Image 验证连续出图、缓存命中、PNG 元数据回读和任务历史记录。
 
 ## 来源与致谢
 

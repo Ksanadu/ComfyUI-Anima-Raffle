@@ -43,7 +43,7 @@ export function registerPreviewHistoryControls(app, api) {
                     button.name = "Clearing...";
                     node.setDirtyCanvas?.(true, true);
                     try {
-                        const tokenResponse = await api.fetchApi("/anima/fullet_local_token");
+                        const tokenResponse = await api.fetchApi("/anima/local_token");
                         if (!tokenResponse.ok) throw new Error("Could not obtain local request token.");
                         const { localToken } = await tokenResponse.json();
                         if (!localToken) throw new Error("Missing local request token.");

@@ -1,10 +1,21 @@
 import asyncio
 import os
+import secrets
 
 from aiohttp import web
 
 from . import artist_data
 from .preview_history import PreviewHistory
+
+
+_LOCAL_TOKEN = secrets.token_urlsafe(24)
+
+
+def require_local_token(request):
+    provided = request.headers.get("x-anima-local-token", "")
+    if secrets.compare_digest(provided.encode("utf-8"), _LOCAL_TOKEN.encode("ascii")):
+        return None
+    return web.json_response({"error": "Invalid local request token"}, status=403)
 
 
 def register_core_routes(server, require_local_token=None):
@@ -19,6 +30,10 @@ def register_core_routes(server, require_local_token=None):
     @server.instance.routes.get("/anima/test")
     async def test_route(request):
         return web.json_response({"status": "ok", "message": "Anima routes are active"})
+
+    @server.instance.routes.get("/anima/local_token")
+    async def local_token(request):
+        return web.json_response({"localToken": _LOCAL_TOKEN}, headers={"Cache-Control": "no-store"})
 
     @server.instance.routes.post("/anima/preview_history/clear")
     async def clear_preview_history(request):
@@ -41,7 +56,10 @@ def register_core_routes(server, require_local_token=None):
     async def get_artists(request):
         if str(request.query.get("source", "")).strip().lower() == "animadex":
             source_kind = str(request.query.get("kind", "")).strip().lower()
-            return web.json_response(artist_data.load_animadex(source_kind))
+            items = artist_data.load_animadex(source_kind)
+            if request.query.get("previews") == "1" and source_kind in ("character", "artist"):
+                items = artist_data.with_cached_previews(items, source_kind)
+            return web.json_response(items)
         return web.json_response(artist_data.load())
 
     @server.instance.routes.get("/anima/data_stats")

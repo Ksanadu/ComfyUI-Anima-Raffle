@@ -10,10 +10,10 @@ function ensureHost() {
 
 function resolveAnchor(anchor) {
     if (!(anchor instanceof Element)) return null;
-    if (anchor.matches?.(".anima-card-img, .anima-fullet-img")) return anchor;
+    if (anchor.matches?.(".anima-card-img")) return anchor;
 
-    const media = anchor.closest?.(".anima-card, .anima-fullet-card")
-        ?.querySelector?.(".anima-card-img, .anima-fullet-img");
+    const media = anchor.closest?.(".anima-card")
+        ?.querySelector?.(".anima-card-img");
     if (media instanceof Element) return media;
     return null;
 }
