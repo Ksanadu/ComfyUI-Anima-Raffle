@@ -208,6 +208,18 @@ input:checked + .hdr-slider:before { transform:translateX(14px); background-colo
 .anima-pool-action { width:100%; margin-top:8px; }
 .anima-pool-pages, .anima-pool-jump { display:flex; align-items:center; gap:6px; }
 .anima-pool-jump input { box-sizing:border-box; width:66px; padding:5px 6px; border:1px solid #303956; border-radius:6px; color:#d4defd; background:#121625; font:inherit; font-size:11px; }
+.anima-pool-editor { box-sizing:border-box; width:min(460px,calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; padding:18px; border:1px solid #303956; border-radius:12px; color:#eef3ff; background:#111624; box-shadow:0 20px 60px #000b; }
+.anima-pool-editor::backdrop { background:#060812a8; }
+.anima-pool-editor form, .anima-pool-editor-field { display:grid; gap:6px; }
+.anima-pool-editor form { gap:14px; }
+.anima-pool-editor h2 { margin:0; font-size:15px; }
+.anima-pool-editor label { font-size:12px; font-weight:600; }
+.anima-pool-editor small { font-size:11px; color:#aab6df; }
+.anima-pool-editor-error { margin:0; font-size:12px; color:#ffbac5; }
+.anima-pool-editor :is(input,textarea) { box-sizing:border-box; width:100%; padding:8px; border:1px solid #303956; border-radius:6px; color:#eef3ff; background:#0b0f19; font:12px 'JetBrains Mono',monospace; }
+.anima-pool-editor textarea { resize:vertical; }
+.anima-pool-editor-actions { display:flex; justify-content:flex-end; gap:6px; }
+.anima-pool-editor .anima-pool-editor-save { background:#263457; border-color:#5c76a7; color:#fff; }
 
 ${browser} .ftr { display:flex; align-items:center; gap:10px; padding:8px 14px; border-top:1px solid #13131a; flex-shrink:0; }
 ${browser} .ftr-count { font-size:10px; font-family:'JetBrains Mono',monospace; color:#9090b0; }

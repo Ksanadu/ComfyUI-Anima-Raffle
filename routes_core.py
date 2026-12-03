@@ -4,7 +4,7 @@ import secrets
 
 from aiohttp import web
 
-from . import artist_data
+from . import artist_data, custom_character
 from .preview_history import PreviewHistory
 
 
@@ -61,6 +61,35 @@ def register_core_routes(server, require_local_token=None):
                 items = artist_data.with_cached_previews(items, source_kind)
             return web.json_response(items)
         return web.json_response(artist_data.load())
+
+    @server.instance.routes.get("/anima/custom_characters")
+    async def get_custom_characters(request):
+        try:
+            characters = await asyncio.to_thread(custom_character.load)
+        except OSError as error:
+            print(f"[Character Pool] Could not read custom characters: {error}")
+            return web.json_response({"error": "Could not read custom_character.json. Check its contents."}, status=500)
+        return web.json_response(characters, headers={"Cache-Control": "no-store"})
+
+    @server.instance.routes.post("/anima/custom_characters")
+    async def add_custom_character(request):
+        if require_local_token is not None:
+            denied = require_local_token(request)
+            if denied is not None:
+                return denied
+        try:
+            data = await request.json()
+            if not isinstance(data, dict):
+                raise ValueError("Send the character's tags as text.")
+            character = await asyncio.to_thread(custom_character.add, data.get("trigger", ""), data.get("tags", ""))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            print(f"[Character Pool] Could not save custom character: {error}")
+            return web.json_response({
+                "error": "Could not save custom_character.json. Check its contents and folder permissions.",
+            }, status=500)
+        return web.json_response(character, status=201)
 
     @server.instance.routes.get("/anima/data_stats")
     async def data_stats(request):

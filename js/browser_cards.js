@@ -160,7 +160,7 @@ export function createStyleCard({
     const sourceLabel = sourceKind === "artist" ? "STYLE" : sourceKind === "character" ? "CHARACTER" : sourceKind;
     const sourceBadge = source === "animadex"
         ? `<span class="anima-card-source anima-card-source-${escapeHtml(sourceKind || "animadex")}">${escapeHtml(sourceLabel || "ANIMADEX")}</span>`
-        : "";
+        : source === "pool-custom" ? '<span class="anima-card-source">Custom</span>' : "";
     const worksLabel = source === "animadex" ? "images" : "works";
     const fitClass = source === "animadex" ? "anima-card-img-contain" : "";
     const displayTag = String((action && artist.name) || artist.tag || "").replace(/_/g, " ");

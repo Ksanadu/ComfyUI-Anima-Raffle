@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 import { createStyleCard } from "./browser_cards.js";
 import { buildStyleList } from "./browser_renderers.js";
 import { bindPoolIds, getPoolIds, savePoolIds } from "./character_pool_state.js";
@@ -47,6 +48,37 @@ function searchText(value) {
     return String(value || "").replace(/_/g, " ").replace(/\\([()])/g, "$1").toLowerCase().trim();
 }
 
+function customCard(character) {
+    return { ...character, tag: character.trigger, source_kind: "character", source: "pool-custom" };
+}
+
+async function loadCustomCharacters() {
+    try {
+        const response = await api.fetchApi("/anima/custom_characters");
+        if (!response.ok) throw new Error("Could not load custom_character.json.");
+        return (await response.json()).map(customCard);
+    } catch (error) {
+        console.error("[Character Pool] Could not load custom characters", error);
+        return [];
+    }
+}
+
+async function saveCustomCharacter(trigger, tags) {
+    const tokenResponse = await api.fetchApi("/anima/local_token");
+    if (!tokenResponse.ok) throw new Error("Could not obtain the local request token.");
+    const { localToken } = await tokenResponse.json();
+    if (!localToken) throw new Error("Missing local request token.");
+
+    const response = await api.fetchApi("/anima/custom_characters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-anima-local-token": localToken },
+        body: JSON.stringify({ trigger, tags }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.id) throw new Error(data.error || "Could not save custom character.");
+    return customCard(data);
+}
+
 async function showCharacterPool(node, widget) {
     closeOpenDialog?.();
     injectCSS();
@@ -65,6 +97,7 @@ async function showCharacterPool(node, widget) {
                     <button type="button" class="hdr-btn-txt active" aria-pressed="true" data-view="character">Character</button>
                     <button type="button" class="hdr-btn-txt" aria-pressed="false" data-view="pool">Pool</button>
                 </div>
+                <button type="button" class="hdr-btn-txt anima-pool-custom-button" hidden disabled>Custom</button>
                 <select class="hdr-select" aria-label="Sort">
                     <option value="works">Popularity</option>
                     <option value="uniqueness">Uniqueness</option>
@@ -96,6 +129,28 @@ async function showCharacterPool(node, widget) {
                 </div>
             </div>
         </div>
+        <dialog class="anima-pool-editor" aria-labelledby="anima-pool-editor-title">
+            <form>
+                <h2 id="anima-pool-editor-title">Custom character</h2>
+                <div class="anima-pool-editor-field">
+                    <label for="anima-pool-custom-tags">Tags</label>
+                    <textarea id="anima-pool-custom-tags" rows="5" required autofocus spellcheck="false"
+                        aria-describedby="anima-pool-custom-tags-help"></textarea>
+                    <small id="anima-pool-custom-tags-help">Separate tags with commas or new lines.</small>
+                </div>
+                <div class="anima-pool-editor-field">
+                    <label for="anima-pool-custom-trigger">Trigger (optional)</label>
+                    <input id="anima-pool-custom-trigger" type="text" spellcheck="false"
+                        aria-describedby="anima-pool-custom-trigger-help">
+                    <small id="anima-pool-custom-trigger-help">Leave blank to use the first tag.</small>
+                </div>
+                <p class="anima-pool-editor-error" role="alert" hidden></p>
+                <div class="anima-pool-editor-actions">
+                    <button type="button" class="hdr-btn-txt">Cancel</button>
+                    <button type="submit" class="hdr-btn-txt anima-pool-editor-save">Save</button>
+                </div>
+            </form>
+        </dialog>
     `;
 
     let view = initialView;
@@ -104,6 +159,7 @@ async function showCharacterPool(node, widget) {
     let searchTimer;
     let characters;
     let byId;
+    let savingCustom = false;
     const tabs = [...dialog.querySelectorAll("[data-view]")];
     const body = dialog.querySelector(".body");
     const count = dialog.querySelector(".ftr-count");
@@ -114,6 +170,14 @@ async function showCharacterPool(node, widget) {
     const jump = dialog.querySelector(".anima-pool-jump");
     const pageInput = jump.querySelector("input");
     const go = jump.querySelector("button");
+    const customButton = dialog.querySelector(".anima-pool-custom-button");
+    const editor = dialog.querySelector(".anima-pool-editor");
+    const customForm = editor.querySelector("form");
+    const customTags = editor.querySelector("textarea");
+    const customTrigger = editor.querySelector("input");
+    const customError = editor.querySelector("[role=alert]");
+    const cancelCustom = editor.querySelector("button[type=button]");
+    const submitCustom = editor.querySelector("button[type=submit]");
 
     function restoreView() {
         clearTimeout(searchTimer);
@@ -129,6 +193,7 @@ async function showCharacterPool(node, widget) {
             button.classList.toggle("active", active);
             button.setAttribute("aria-pressed", String(active));
         }
+        customButton.hidden = view !== "pool";
         render(initialScroll);
     }
 
@@ -150,7 +215,7 @@ async function showCharacterPool(node, widget) {
         initialScroll = 0;
     }
 
-    function render(scrollTop = searchTimer === undefined ? body.scrollTop : 0) {
+    function render(scrollTop = searchTimer === undefined ? body.scrollTop : 0, revealId) {
         if (!characters || !dialog.open) return;
         clearTimeout(searchTimer);
         searchTimer = undefined;
@@ -161,10 +226,18 @@ async function showCharacterPool(node, widget) {
             })
             : characters;
         const query = searchText(search.value);
-        const matches = query ? items.filter((item) => searchText(
-            `${item.name || ""} ${item.tag || ""} ${item.trigger || ""} ${item.copyright_name || ""}`,
+        let matches = query ? items.filter((item) => searchText(
+            `${item.name || ""} ${item.tag || ""} ${item.trigger || ""} ${item.copyright_name || ""} ${item.source === "pool-custom" ? "custom" : ""}`,
         ).includes(query)) : items;
+        if (revealId && query && !matches.some((item) => item.id === revealId)) {
+            search.value = "";
+            matches = items;
+        }
         const list = buildStyleList(matches, { sort: sort.value });
+        if (revealId) {
+            const index = list.findIndex((item) => item.id === revealId);
+            if (index >= 0) page = Math.floor(index / PAGE_SIZE);
+        }
         const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
         page = Math.max(0, Math.min(page, pages - 1));
         previous.disabled = page === 0;
@@ -177,18 +250,20 @@ async function showCharacterPool(node, widget) {
         if (!list.length) {
             const empty = document.createElement("div");
             empty.className = "anima-empty";
-            empty.textContent = inPool && !ids.size ? "Open Character and use Add Pool to choose characters." : "No characters found.";
+            empty.textContent = inPool && !ids.size
+                ? "Use Add Pool in Character or create one with Custom." : "No characters found.";
             body.replaceChildren(empty);
             return;
         }
 
         const grid = document.createElement("div");
         grid.className = "anima-chunk";
+        let cardToReveal;
         for (const item of list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
             const added = ids.has(item.id);
             const card = createStyleCard({
                 artist: item,
-                imageUrl: thumbUrl(item),
+                imageUrl: item.source === "pool-custom" ? "" : thumbUrl(item),
                 action: {
                     label: inPool ? "Delete" : added ? "Added" : "Add Pool",
                     disabled: !inPool && added,
@@ -209,9 +284,11 @@ async function showCharacterPool(node, widget) {
                 },
             });
             grid.appendChild(card);
+            if (item.id === revealId) cardToReveal = card;
         }
         body.replaceChildren(grid);
         body.scrollTop = scrollTop;
+        cardToReveal?.scrollIntoView({ block: "nearest" });
     }
 
     function goToPage(index) {
@@ -222,8 +299,42 @@ async function showCharacterPool(node, widget) {
 
     function closeDialog() {
         rememberView();
+        if (editor.open) editor.close();
         dialog.close();
     }
+
+    customButton.addEventListener("click", () => {
+        customForm.reset();
+        customError.hidden = true;
+        editor.showModal();
+    });
+    cancelCustom.addEventListener("click", () => editor.close());
+    editor.addEventListener("cancel", (event) => {
+        if (savingCustom) event.preventDefault();
+    });
+    customForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (savingCustom) return;
+        savingCustom = cancelCustom.disabled = submitCustom.disabled = true;
+        submitCustom.textContent = "Saving…";
+        customError.hidden = true;
+        try {
+            const item = await saveCustomCharacter(customTrigger.value, customTags.value);
+            if (!dialog.open) return;
+            byId.set(item.id, item);
+            characters.push(item);
+            ids.add(item.id);
+            savePoolIds(node, widget, [...ids]);
+            editor.close();
+            render(0, item.id);
+        } catch (error) {
+            customError.textContent = error.message;
+            customError.hidden = false;
+        } finally {
+            savingCustom = cancelCustom.disabled = submitCustom.disabled = false;
+            submitCustom.textContent = "Save";
+        }
+    });
 
     tabs.forEach((tab) => tab.addEventListener("click", () => {
         if (tab.dataset.view === view) return;
@@ -250,6 +361,7 @@ async function showCharacterPool(node, widget) {
     dialog.querySelector(".hdr-close").addEventListener("click", closeDialog);
     dialog.querySelector(".backdrop").addEventListener("click", closeDialog);
     dialog.addEventListener("cancel", (event) => {
+        if (event.target !== dialog) return;
         event.preventDefault();
         closeDialog();
     });
@@ -267,10 +379,13 @@ async function showCharacterPool(node, widget) {
     window.addEventListener("pagehide", rememberView);
 
     try {
-        const items = await Data.animadex("character");
+        const [items, customItems] = await Promise.all([Data.animadex("character"), loadCustomCharacters()]);
         if (!dialog.open) return;
-        byId = new Map(items.filter((item) => typeof item.id === "string" && item.id).map((item) => [item.id, item]));
+        byId = new Map([...items, ...customItems]
+            .filter((item) => typeof item.id === "string" && item.id)
+            .map((item) => [item.id, item]));
         characters = [...byId.values()];
+        customButton.disabled = false;
         render(initialScroll);
     } catch (error) {
         if (!dialog.open) return;

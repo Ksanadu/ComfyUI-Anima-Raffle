@@ -4,7 +4,7 @@
 
 An integrated ComfyUI node pack combining Anima Style Explorer and ComfyUI-Raffle, with artist and character raffles, character sex filters, Auto Cycle, and Anima/SD tag formatting.
 
-整合版本 `1.10.2`。本项目是独立社区 fork，保留原有节点类型标识和接口。
+整合版本 `1.11.0`。本项目是独立社区 fork，保留原有节点类型标识和接口。
 
 ## 新增功能
 
@@ -169,14 +169,18 @@ Sequential 模式中，`seed = 0` 取第一组，`seed = 1` 取下一组，到�
 
 在 **Anima Raffle** 分类添加 **Character Pool** 节点，连接一个整数 seed。点击节点上的 **Character Pool** 按钮，进入两个页签。
 
-- **Character** 显示 Animadex 本地索引中所有类别的角色，支持搜索、排序与缩略图。点击 **Add Pool** 将角色加入当前节点的名单。
+- **Character** 显示 Animadex 本地索引和自定义角色，支持搜索、排序与缩略图。点击 **Add Pool** 将角色加入当前节点的名单。
 - **Pool** 显示该节点收藏进池的角色。点击 **Delete** 将该角色移出名单。
+
+在 **Pool** 页点击 **Custom**，输入用逗号或换行分隔的标签。**Trigger** 可留空，此时使用第一个标签。保存后，新角色会进入当前角色池，也可在其他节点的 **Character** 页搜索并加入。自定义角色存放在节点目录的 `data/custom_character.json`，工作流保存所选角色 ID。
 
 名单随工作流保存。抽取时，节点先按 `character_sex` 筛选名单，再按连接的 seed 抽取 `character_count` 位不同角色。数量默认 1，角色不足时会提示调整。唯一的 `output` 是英文逗号分隔的字符串，按 `output_mode` 输出 trigger 或 trigger + tags，并按 `tag_form` 使用 Anima 或 SD 格式。已有缓存的缩略图可离线浏览，开启 Remote Images 后也可加载索引里的远程缩略图。
 
 每个节点在当前浏览器记住上次打开的页签。**Character** 和 **Pool** 各自记住页码、滚动位置、搜索词和排序，切换回来时恢复各自的浏览位置。底部输入页码后，可点击 **Go** 或按 Enter 跳页。
 
 **Character Pool** saves a shortlist with each node in the workflow. Use **Add Pool** in **Character** to add a character, or **Delete** in **Pool** to remove one. Connect an integer seed to draw distinct characters after applying the sex filter. The single `output` joins the selected character prompts with commas and follows the selected output mode and tag format.
+
+Select **Custom** in **Pool** to add a character by entering comma- or newline-separated tags. Leave **Trigger** blank to use the first tag. Custom characters live in `data/custom_character.json` and appear in **Character** for use in other pools. Workflows save the selected IDs.
 
 Each picker remembers its last tab in the current browser. The **Character** and **Pool** tabs each restore their own page, scroll position, search, and sort. Enter a page number and press Enter or select **Go** to jump there.
 
