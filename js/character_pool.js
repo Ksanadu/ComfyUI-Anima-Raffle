@@ -82,7 +82,8 @@ async function saveCustomCharacter(trigger, tags) {
 async function showCharacterPool(node, widget) {
     closeOpenDialog?.();
     injectCSS();
-    const ids = new Set(getPoolIds(node, widget));
+    const ids = new Set(getPoolIds(node));
+    const graph = node.graph;
     const key = viewKey(node);
     const { view: initialView, tabs: tabViews } = readView(node, key);
     const dialog = document.createElement("dialog");
@@ -178,6 +179,11 @@ async function showCharacterPool(node, widget) {
     const customError = editor.querySelector("[role=alert]");
     const cancelCustom = editor.querySelector("button[type=button]");
     const submitCustom = editor.querySelector("button[type=submit]");
+
+    function isCurrentPicker() {
+        return dialog.open && node.graph === graph
+            && (!graph?.getNodeById || graph.getNodeById(node.id) === node);
+    }
 
     function restoreView() {
         clearTimeout(searchTimer);
@@ -320,7 +326,7 @@ async function showCharacterPool(node, widget) {
         customError.hidden = true;
         try {
             const item = await saveCustomCharacter(customTrigger.value, customTags.value);
-            if (!dialog.open) return;
+            if (!isCurrentPicker()) return;
             byId.set(item.id, item);
             characters.push(item);
             ids.add(item.id);
@@ -380,7 +386,7 @@ async function showCharacterPool(node, widget) {
 
     try {
         const [items, customItems] = await Promise.all([Data.animadex("character"), loadCustomCharacters()]);
-        if (!dialog.open) return;
+        if (!isCurrentPicker()) return;
         byId = new Map([...items, ...customItems]
             .filter((item) => typeof item.id === "string" && item.id)
             .map((item) => [item.id, item]));
@@ -396,6 +402,9 @@ async function showCharacterPool(node, widget) {
 
 app.registerExtension({
     name: "AnimaRaffle.CharacterPool",
+    beforeConfigureGraph() {
+        closeOpenDialog?.();
+    },
     getCustomWidgets() {
         return {
             ANIMA_CHARACTER_POOL(node, inputName) {
