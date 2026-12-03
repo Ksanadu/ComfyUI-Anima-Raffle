@@ -18,17 +18,28 @@ function viewKey(node) {
     return `${VIEW_KEY}:${JSON.stringify([workflowId, graph.id, node.id])}`;
 }
 
+function normalizeTabView(saved) {
+    return {
+        page: Number.isInteger(saved?.page) && saved.page >= 0 ? saved.page : 0,
+        scrollTop: Number.isFinite(saved?.scrollTop) && saved.scrollTop >= 0 ? saved.scrollTop : 0,
+        query: typeof saved?.query === "string" ? saved.query : "",
+        sort: typeof saved?.sort === "string" ? saved.sort : "works",
+    };
+}
+
 function readView(node, key) {
     let saved = recentViews.get(node);
     if (!saved && key) {
         try { saved = JSON.parse(localStorage.getItem(key)); } catch { }
     }
+    const view = saved?.view === "pool" ? "pool" : "character";
+    const savedTabs = saved?.tabs ?? { [view]: saved };
     return {
-        view: saved?.view === "pool" ? "pool" : "character",
-        page: Number.isInteger(saved?.page) && saved.page >= 0 ? saved.page : 0,
-        scrollTop: Number.isFinite(saved?.scrollTop) && saved.scrollTop >= 0 ? saved.scrollTop : 0,
-        query: typeof saved?.query === "string" ? saved.query : "",
-        sort: typeof saved?.sort === "string" ? saved.sort : "works",
+        view,
+        tabs: {
+            character: normalizeTabView(savedTabs.character),
+            pool: normalizeTabView(savedTabs.pool),
+        },
     };
 }
 
@@ -41,7 +52,7 @@ async function showCharacterPool(node, widget) {
     injectCSS();
     const ids = new Set(getPoolIds(node, widget));
     const key = viewKey(node);
-    const saved = readView(node, key);
+    const { view: initialView, tabs: tabViews } = readView(node, key);
     const dialog = document.createElement("dialog");
     dialog.id = "anima-character-pool";
     dialog.setAttribute("aria-label", "Character Pool");
@@ -87,9 +98,9 @@ async function showCharacterPool(node, widget) {
         </div>
     `;
 
-    let view = saved.view;
-    let page = saved.page;
-    let initialScroll = saved.scrollTop;
+    let view = initialView;
+    let page;
+    let initialScroll;
     let searchTimer;
     let characters;
     let byId;
@@ -103,24 +114,31 @@ async function showCharacterPool(node, widget) {
     const jump = dialog.querySelector(".anima-pool-jump");
     const pageInput = jump.querySelector("input");
     const go = jump.querySelector("button");
-    search.value = saved.query;
-    sort.value = saved.sort;
-    if (!sort.value) sort.selectedIndex = 0;
 
-    function updateTabs() {
+    function restoreView() {
+        clearTimeout(searchTimer);
+        searchTimer = undefined;
+        const saved = tabViews[view];
+        page = saved.page;
+        initialScroll = saved.scrollTop;
+        search.value = saved.query;
+        sort.value = saved.sort;
+        if (!sort.value) sort.selectedIndex = 0;
         for (const button of tabs) {
             const active = button.dataset.view === view;
             button.classList.toggle("active", active);
             button.setAttribute("aria-pressed", String(active));
         }
+        render(initialScroll);
     }
 
     function rememberView() {
         if (!dialog.open) return;
-        const state = {
-            view, page, query: search.value, sort: sort.value,
+        tabViews[view] = {
+            page, query: search.value, sort: sort.value,
             scrollTop: searchTimer === undefined && characters ? body.scrollTop : initialScroll,
         };
+        const state = { view, tabs: tabViews };
         recentViews.set(node, state);
         if (key) {
             try { localStorage.setItem(key, JSON.stringify(state)); } catch { }
@@ -208,11 +226,10 @@ async function showCharacterPool(node, widget) {
     }
 
     tabs.forEach((tab) => tab.addEventListener("click", () => {
+        if (tab.dataset.view === view) return;
+        rememberView();
         view = tab.dataset.view;
-        resetPage();
-        search.value = "";
-        updateTabs();
-        render(0);
+        restoreView();
     }));
     search.addEventListener("input", () => {
         clearTimeout(searchTimer);
@@ -244,7 +261,7 @@ async function showCharacterPool(node, widget) {
     }, { once: true });
 
     closeOpenDialog = closeDialog;
-    updateTabs();
+    restoreView();
     document.body.appendChild(dialog);
     dialog.showModal();
     window.addEventListener("pagehide", rememberView);
