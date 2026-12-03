@@ -1,21 +1,35 @@
 import { app } from "../../scripts/app.js";
 import { createStyleCard } from "./browser_cards.js";
 import { buildStyleList } from "./browser_renderers.js";
+import { bindPoolIds, getPoolIds, savePoolIds } from "./character_pool_state.js";
 import { Data } from "./data.js";
 import { injectCSS } from "./styles.js";
 import { bindRemoteImagesToggle, thumbUrl } from "./utils.js";
 
 const PAGE_SIZE = 60;
-let openDialog;
+const VIEW_KEY = "anima_character_pool_view";
+const recentViews = new WeakMap();
+let closeOpenDialog;
 
-function readPoolIds(value) {
-    try {
-        const ids = JSON.parse(value);
-        if (Array.isArray(ids)) {
-            return [...new Set(ids.filter((id) => typeof id === "string" && id))];
-        }
-    } catch { }
-    return [];
+function viewKey(node) {
+    const graph = node.graph;
+    const workflowId = graph?.rootGraph?.id ?? graph?.id;
+    if (!workflowId || !graph?.id || node.id == null) return null;
+    return `${VIEW_KEY}:${JSON.stringify([workflowId, graph.id, node.id])}`;
+}
+
+function readView(node, key) {
+    let saved = recentViews.get(node);
+    if (!saved && key) {
+        try { saved = JSON.parse(localStorage.getItem(key)); } catch { }
+    }
+    return {
+        view: saved?.view === "pool" ? "pool" : "character",
+        page: Number.isInteger(saved?.page) && saved.page >= 0 ? saved.page : 0,
+        scrollTop: Number.isFinite(saved?.scrollTop) && saved.scrollTop >= 0 ? saved.scrollTop : 0,
+        query: typeof saved?.query === "string" ? saved.query : "",
+        sort: typeof saved?.sort === "string" ? saved.sort : "works",
+    };
 }
 
 function searchText(value) {
@@ -23,9 +37,11 @@ function searchText(value) {
 }
 
 async function showCharacterPool(node, widget) {
-    openDialog?.close();
+    closeOpenDialog?.();
     injectCSS();
-    const ids = new Set(readPoolIds(widget.value));
+    const ids = new Set(getPoolIds(node, widget));
+    const key = viewKey(node);
+    const saved = readView(node, key);
     const dialog = document.createElement("dialog");
     dialog.id = "anima-character-pool";
     dialog.setAttribute("aria-label", "Character Pool");
@@ -61,14 +77,19 @@ async function showCharacterPool(node, widget) {
                 <div class="ftr-gap"></div>
                 <div class="anima-pool-pages">
                     <button type="button" class="hdr-btn-txt" data-page="previous" disabled>Previous</button>
+                    <form class="anima-pool-jump">
+                        <input type="number" aria-label="Go to page" min="1" step="1" required disabled>
+                        <button type="submit" class="hdr-btn-txt" disabled>Go</button>
+                    </form>
                     <button type="button" class="hdr-btn-txt" data-page="next" disabled>Next</button>
                 </div>
             </div>
         </div>
     `;
 
-    let view = "character";
-    let page = 0;
+    let view = saved.view;
+    let page = saved.page;
+    let initialScroll = saved.scrollTop;
     let searchTimer;
     let characters;
     let byId;
@@ -79,20 +100,42 @@ async function showCharacterPool(node, widget) {
     const sort = dialog.querySelector("select");
     const previous = dialog.querySelector("[data-page=previous]");
     const next = dialog.querySelector("[data-page=next]");
+    const jump = dialog.querySelector(".anima-pool-jump");
+    const pageInput = jump.querySelector("input");
+    const go = jump.querySelector("button");
+    search.value = saved.query;
+    sort.value = saved.sort;
+    if (!sort.value) sort.selectedIndex = 0;
 
-    function save() {
-        const graph = node.graph;
-        graph?.beforeChange?.();
-        const oldValue = widget.value;
-        const value = JSON.stringify([...ids]);
-        widget.value = value;
-        node.onWidgetChanged?.(widget.name, value, oldValue, widget);
-        graph?.afterChange?.();
-        node.setDirtyCanvas?.(true, true);
+    function updateTabs() {
+        for (const button of tabs) {
+            const active = button.dataset.view === view;
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-pressed", String(active));
+        }
     }
 
-    function render() {
+    function rememberView() {
+        if (!dialog.open) return;
+        const state = {
+            view, page, query: search.value, sort: sort.value,
+            scrollTop: searchTimer === undefined && characters ? body.scrollTop : initialScroll,
+        };
+        recentViews.set(node, state);
+        if (key) {
+            try { localStorage.setItem(key, JSON.stringify(state)); } catch { }
+        }
+    }
+
+    function resetPage() {
+        page = 0;
+        initialScroll = 0;
+    }
+
+    function render(scrollTop = searchTimer === undefined ? body.scrollTop : 0) {
         if (!characters || !dialog.open) return;
+        clearTimeout(searchTimer);
+        searchTimer = undefined;
         const inPool = view === "pool";
         const items = inPool
             ? [...ids].map((id) => byId.get(id) ?? {
@@ -108,15 +151,16 @@ async function showCharacterPool(node, widget) {
         page = Math.max(0, Math.min(page, pages - 1));
         previous.disabled = page === 0;
         next.disabled = page + 1 >= pages;
+        pageInput.max = String(pages);
+        pageInput.value = String(page + 1);
+        pageInput.disabled = go.disabled = pages === 1;
         const status = `${list.length.toLocaleString()} characters · Page ${page + 1} of ${pages}`;
         count.textContent = `${status} · ${ids.size} in pool`;
-        body.replaceChildren();
-        body.scrollTop = 0;
         if (!list.length) {
             const empty = document.createElement("div");
             empty.className = "anima-empty";
             empty.textContent = inPool && !ids.size ? "Open Character and use Add Pool to choose characters." : "No characters found.";
-            body.appendChild(empty);
+            body.replaceChildren(empty);
             return;
         }
 
@@ -133,11 +177,11 @@ async function showCharacterPool(node, widget) {
                     onClick(button) {
                         if (inPool) {
                             ids.delete(item.id);
-                            save();
+                            savePoolIds(node, widget, [...ids]);
                             render();
                         } else if (!ids.has(item.id)) {
                             ids.add(item.id);
-                            save();
+                            savePoolIds(node, widget, [...ids]);
                             button.textContent = "Added";
                             button.setAttribute("aria-label", `Added: ${item.name || item.tag}`);
                             button.disabled = true;
@@ -148,51 +192,74 @@ async function showCharacterPool(node, widget) {
             });
             grid.appendChild(card);
         }
-        body.appendChild(grid);
+        body.replaceChildren(grid);
+        body.scrollTop = scrollTop;
+    }
+
+    function goToPage(index) {
+        if (!Number.isInteger(index) || page === index) return;
+        page = index;
+        render(0);
+    }
+
+    function closeDialog() {
+        rememberView();
+        dialog.close();
     }
 
     tabs.forEach((tab) => tab.addEventListener("click", () => {
         view = tab.dataset.view;
-        page = 0;
+        resetPage();
         search.value = "";
-        for (const button of tabs) {
-            const active = button === tab;
-            button.classList.toggle("active", active);
-            button.setAttribute("aria-pressed", String(active));
-        }
-        render();
+        updateTabs();
+        render(0);
     }));
     search.addEventListener("input", () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            page = 0;
-            render();
-        }, 120);
+        resetPage();
+        searchTimer = setTimeout(() => render(0), 120);
     });
     sort.addEventListener("change", () => {
-        page = 0;
-        render();
+        resetPage();
+        render(0);
     });
-    previous.addEventListener("click", () => { --page; render(); });
-    next.addEventListener("click", () => { ++page; render(); });
-    bindRemoteImagesToggle(dialog.querySelector("input[type=checkbox]"), render);
-    dialog.querySelector(".hdr-close").addEventListener("click", () => dialog.close());
-    dialog.querySelector(".backdrop").addEventListener("click", () => dialog.close());
+    previous.addEventListener("click", () => goToPage(page - 1));
+    next.addEventListener("click", () => goToPage(page + 1));
+    jump.addEventListener("submit", (event) => {
+        event.preventDefault();
+        goToPage(pageInput.valueAsNumber - 1);
+    });
+    bindRemoteImagesToggle(dialog.querySelector("input[type=checkbox]"), () => render());
+    dialog.querySelector(".hdr-close").addEventListener("click", closeDialog);
+    dialog.querySelector(".backdrop").addEventListener("click", closeDialog);
+    dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeDialog();
+    });
     dialog.addEventListener("close", () => {
         clearTimeout(searchTimer);
+        window.removeEventListener("pagehide", rememberView);
         dialog.remove();
-        if (openDialog === dialog) openDialog = null;
+        if (closeOpenDialog === closeDialog) closeOpenDialog = null;
     }, { once: true });
 
-    openDialog = dialog;
+    closeOpenDialog = closeDialog;
+    updateTabs();
     document.body.appendChild(dialog);
     dialog.showModal();
+    window.addEventListener("pagehide", rememberView);
 
-    byId = new Map((await Data.animadex("character"))
-        .filter((item) => typeof item.id === "string" && item.id)
-        .map((item) => [item.id, item]));
-    characters = [...byId.values()];
-    render();
+    try {
+        const items = await Data.animadex("character");
+        if (!dialog.open) return;
+        byId = new Map(items.filter((item) => typeof item.id === "string" && item.id).map((item) => [item.id, item]));
+        characters = [...byId.values()];
+        render(initialScroll);
+    } catch (error) {
+        if (!dialog.open) return;
+        closeDialog();
+        throw error;
+    }
 }
 
 app.registerExtension({
@@ -203,11 +270,11 @@ app.registerExtension({
                 const widget = node.addWidget("button", inputName, "[]", () => {
                     showCharacterPool(node, widget).catch((error) => {
                         console.error("[Character Pool] Could not load characters", error);
-                        openDialog?.close();
                         app.ui.dialog.show("Could not open Character Pool. Check the local character index.");
                     });
                 }, { socketless: true });
                 widget.label = "Character Pool";
+                bindPoolIds(node, widget);
                 return { widget };
             },
         };

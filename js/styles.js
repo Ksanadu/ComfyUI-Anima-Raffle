@@ -203,9 +203,11 @@ input:checked + .hdr-slider:before { transform:translateX(14px); background-colo
 #anima-character-pool .search-input::placeholder { color:#8794ba; }
 #anima-character-pool .anima-card { cursor:default; }
 #anima-character-pool .anima-empty { color:#aab6df; }
-#anima-character-pool button:disabled { opacity:.55; cursor:default; }
+#anima-character-pool .ftr { flex-wrap:wrap; }
+#anima-character-pool :is(button,input):disabled { opacity:.55; cursor:default; }
 .anima-pool-action { width:100%; margin-top:8px; }
-.anima-pool-pages { display:flex; align-items:center; gap:6px; }
+.anima-pool-pages, .anima-pool-jump { display:flex; align-items:center; gap:6px; }
+.anima-pool-jump input { box-sizing:border-box; width:66px; padding:5px 6px; border:1px solid #303956; border-radius:6px; color:#d4defd; background:#121625; font:inherit; font-size:11px; }
 
 ${browser} .ftr { display:flex; align-items:center; gap:10px; padding:8px 14px; border-top:1px solid #13131a; flex-shrink:0; }
 ${browser} .ftr-count { font-size:10px; font-family:'JetBrains Mono',monospace; color:#9090b0; }

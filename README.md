@@ -4,7 +4,7 @@
 
 An integrated ComfyUI node pack combining Anima Style Explorer and ComfyUI-Raffle, with artist and character raffles, character sex filters, Auto Cycle, and Anima/SD tag formatting.
 
-整合版本 `1.10.0`。本项目是独立社区 fork，保留原有节点类型标识和接口。
+整合版本 `1.10.1`。本项目是独立社区 fork，保留原有节点类型标识和接口。
 
 ## 新增功能
 
@@ -174,7 +174,11 @@ Sequential 模式中，`seed = 0` 取第一组，`seed = 1` 取下一组，到�
 
 名单随工作流保存。抽取时，节点先按 `character_sex` 筛选名单，再按连接的 seed 抽取 `character_count` 位不同角色。数量默认 1，角色不足时会提示调整。唯一的 `output` 是英文逗号分隔的字符串，按 `output_mode` 输出 trigger 或 trigger + tags，并按 `tag_form` 使用 Anima 或 SD 格式。已有缓存的缩略图可离线浏览，开启 Remote Images 后也可加载索引里的远程缩略图。
 
+每个节点在当前浏览器记住上次退出时的页签、页码、滚动位置、搜索词和排序。底部输入页码后，可点击 **Go** 或按 Enter 跳页。
+
 **Character Pool** saves a shortlist with each node in the workflow. Use **Add Pool** in **Character** to add a character, or **Delete** in **Pool** to remove one. Connect an integer seed to draw distinct characters after applying the sex filter. The single `output` joins the selected character prompts with commas and follows the selected output mode and tag format.
+
+Each picker remembers its last tab, page, scroll position, search, and sort in the current browser. Enter a page number and press Enter or select **Go** to jump there.
 
 从 `1.10.0` 起，Style Explorer 的浏览器提供 **Animadex Styles**、**Characters** 和本地 **Favorites**。原 All Styles 与 Fullet Prompts 栏目，以及 Fullet API Key 登录和发布功能已移除。
 
